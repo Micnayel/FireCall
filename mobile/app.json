@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "FireCall",
+    "slug": "firecall",
+    "scheme": "firecall",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "FireCall uses your location to find the nearest fire station."
+        }
+      ]
+    ],
+    "android": {
+      "config": {
+        "googleMaps": {
+          "apiKey": "REPLACE_WITH_RESTRICTED_ANDROID_MAPS_KEY"
+        }
+      }
+    },
+    "ios": {
+      "config": {
+        "googleMapsApiKey": "REPLACE_WITH_RESTRICTED_IOS_MAPS_KEY"
+      }
+    }
+  }
+}

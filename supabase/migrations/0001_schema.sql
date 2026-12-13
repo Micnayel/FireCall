@@ -1,0 +1,192 @@
+-- FireCall Phase 1: schema, RLS, helper functions. No real BFP data here (see seed.sql, Phase 4).
+create extension if not exists postgis;
+create extension if not exists pgcrypto;
+
+-- ENUMS
+create type incident_status as enum ('received','verified','station_assigned','dispatched','on_scene','resolved','false_alarm','cancelled');
+create type station_type as enum ('main','substation');
+create type availability_status as enum ('available','limited','unavailable','off_duty');
+create type assignment_status as enum ('pending','accepted','declined','en_route','on_scene','completed');
+
+-- ROLES / USERS
+create table roles (id smallint primary key, name text unique not null);
+insert into roles values (1,'citizen'),(2,'firefighter'),(3,'dispatcher'),(4,'admin');
+
+create table users (
+  id uuid primary key references auth.users(id) on delete cascade,
+  role_id smallint not null default 1 references roles(id),
+  full_name text, phone text,
+  is_verified boolean not null default false,  -- firefighter/dispatcher need admin verification
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- GEOGRAPHY (verify against PSGC + BFP-12 jurisdiction before seeding)
+create table provinces (id serial primary key, psgc_code text unique, name text not null, is_huc boolean default false);
+create table cities_municipalities (id serial primary key, psgc_code text unique, province_id int not null references provinces(id), name text not null, is_city boolean default false);
+create table barangays (id serial primary key, psgc_code text unique, city_municipality_id int not null references cities_municipalities(id), name text not null);
+
+-- STATIONS
+create table fire_stations (
+  id uuid primary key default gen_random_uuid(),
+  official_name text not null,
+  type station_type not null default 'main',
+  parent_station_id uuid references fire_stations(id),
+  barangay_id int references barangays(id),
+  city_municipality_id int not null references cities_municipalities(id),
+  province_id int not null references provinces(id),
+  address text not null,
+  location geography(Point,4326) not null,
+  is_active boolean not null default true,
+  is_verified boolean not null default false,   -- false = sample/unverified data
+  data_source text,                             -- e.g. 'BFP-12 official list 2026'
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create index on fire_stations using gist(location);
+create index on fire_stations(province_id, city_municipality_id);
+
+create table station_contacts (id uuid primary key default gen_random_uuid(), station_id uuid not null references fire_stations(id) on delete cascade, label text default 'Hotline', phone text not null, is_primary boolean default false);
+create table station_personnel (id uuid primary key default gen_random_uuid(), station_id uuid not null references fire_stations(id), user_id uuid not null references users(id), rank text, is_on_duty boolean default false, unique(station_id,user_id));
+create table station_availability (
+  station_id uuid primary key references fire_stations(id) on delete cascade,
+  status availability_status not null default 'available',
+  trucks_available int not null default 0 check (trucks_available >= 0),
+  personnel_available int not null default 0 check (personnel_available >= 0),
+  updated_by uuid references users(id), updated_at timestamptz default now()
+);
+
+-- INCIDENTS
+create sequence incident_seq;
+create table fire_incidents (
+  id uuid primary key default gen_random_uuid(),
+  reference_no text unique not null default ('FC-' || to_char(now(),'YYYYMMDD') || '-' || lpad(nextval('incident_seq')::text,6,'0')),
+  reporter_id uuid references users(id),
+  reporter_name text not null, reporter_phone text not null,
+  incident_type text not null, description text not null, address text not null,
+  province_id int references provinces(id), city_municipality_id int references cities_municipalities(id), barangay_id int references barangays(id),
+  location geography(Point,4326) not null,
+  status incident_status not null default 'received',
+  verified_by uuid references users(id), assigned_station_id uuid references fire_stations(id),
+  created_at timestamptz default now(), resolved_at timestamptz
+);
+create index on fire_incidents(status, created_at desc);
+create index on fire_incidents using gist(location);
+create index on fire_incidents(reporter_id);
+
+create table incident_assignments (
+  id uuid primary key default gen_random_uuid(),
+  incident_id uuid not null references fire_incidents(id) on delete cascade,
+  station_id uuid not null references fire_stations(id),
+  assigned_by uuid not null references users(id),   -- dispatcher authorization
+  status assignment_status not null default 'pending',
+  assigned_at timestamptz default now(), accepted_at timestamptz, dispatched_at timestamptz, on_scene_at timestamptz, completed_at timestamptz
+);
+create table incident_status_history (id bigserial primary key, incident_id uuid not null references fire_incidents(id) on delete cascade, status incident_status not null, changed_by uuid references users(id), note text, created_at timestamptz default now());
+create table incident_attachments (id uuid primary key default gen_random_uuid(), incident_id uuid not null references fire_incidents(id) on delete cascade, storage_path text not null, mime_type text check (mime_type in ('image/jpeg','image/png','image/webp')), uploaded_by uuid references users(id), created_at timestamptz default now());
+create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null references users(id) on delete cascade, incident_id uuid references fire_incidents(id), title text, body text, is_read boolean default false, created_at timestamptz default now());
+create table push_tokens (user_id uuid references users(id) on delete cascade, token text primary key, created_at timestamptz default now());
+
+-- Feature 2: live responder location, off unless BFP enables it
+create table app_settings (key text primary key, value jsonb not null);
+insert into app_settings values ('share_responder_location', 'false');
+create table responder_locations (assignment_id uuid primary key references incident_assignments(id) on delete cascade, location geography(Point,4326) not null, updated_at timestamptz default now());
+
+create table audit_logs (id bigserial primary key, actor_id uuid, action text not null, table_name text, record_id text, old_data jsonb, new_data jsonb, created_at timestamptz default now());
+
+-- HELPERS
+create function app_role() returns text language sql stable security definer set search_path=public as
+$$ select r.name from users u join roles r on r.id=u.role_id where u.id=auth.uid() and u.is_active $$;
+create function is_staff() returns boolean language sql stable security definer set search_path=public as
+$$ select exists(select 1 from users u join roles r on r.id=u.role_id where u.id=auth.uid() and u.is_active and u.is_verified and r.name in ('firefighter','dispatcher','admin')) $$;
+create function is_dispatcher() returns boolean language sql stable security definer set search_path=public as
+$$ select exists(select 1 from users u join roles r on r.id=u.role_id where u.id=auth.uid() and u.is_active and u.is_verified and r.name in ('dispatcher','admin')) $$;
+create function is_admin() returns boolean language sql stable security definer set search_path=public as
+$$ select exists(select 1 from users u join roles r on r.id=u.role_id where u.id=auth.uid() and u.is_active and u.is_verified and r.name='admin') $$;
+
+-- Rate limit: max 3 reports / 15 min per reporter
+create function limit_incident_rate() returns trigger language plpgsql as $$
+begin
+  if (select count(*) from fire_incidents where reporter_id = new.reporter_id and created_at > now() - interval '15 minutes') >= 3 then
+    raise exception 'Too many reports. Please call the station directly.';
+  end if;
+  return new;
+end $$;
+create trigger trg_rate before insert on fire_incidents for each row execute function limit_incident_rate();
+
+-- Status history on change
+create function log_status() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  if tg_op='INSERT' or new.status is distinct from old.status then
+    insert into incident_status_history(incident_id,status,changed_by) values (new.id,new.status,auth.uid());
+  end if;
+  return new;
+end $$;
+create trigger trg_status after insert or update on fire_incidents for each row execute function log_status();
+
+-- Feature 1: ranked candidate stations (citizen-safe: no personnel data).
+-- Final ranking by road ETA is done in the Edge Function via Google Routes API.
+create function candidate_stations(lat double precision, lng double precision, max_results int default 8)
+returns table(station_id uuid, official_name text, straight_km numeric, status availability_status, trucks_available int, personnel_available int)
+language sql stable security definer set search_path=public as $$
+  select s.id, s.official_name,
+         round((st_distance(s.location, st_point(lng,lat)::geography)/1000)::numeric,2),
+         a.status, a.trucks_available, a.personnel_available
+  from fire_stations s left join station_availability a on a.station_id=s.id
+  where s.is_active
+  order by (coalesce(a.status,'unavailable') in ('available','limited')) desc,
+           st_distance(s.location, st_point(lng,lat)::geography)
+  limit max_results $$;
+
+-- RLS
+alter table users enable row level security; alter table fire_stations enable row level security;
+alter table station_contacts enable row level security; alter table station_personnel enable row level security;
+alter table station_availability enable row level security; alter table fire_incidents enable row level security;
+alter table incident_assignments enable row level security; alter table incident_status_history enable row level security;
+alter table incident_attachments enable row level security; alter table notifications enable row level security;
+alter table responder_locations enable row level security; alter table audit_logs enable row level security;
+alter table provinces enable row level security; alter table cities_municipalities enable row level security; alter table barangays enable row level security;
+alter table app_settings enable row level security; alter table push_tokens enable row level security;
+
+create policy geo_read_p on provinces for select using (true);
+create policy geo_read_c on cities_municipalities for select using (true);
+create policy geo_read_b on barangays for select using (true);
+create policy geo_admin_p on provinces for all using (is_admin()) with check (is_admin());
+create policy geo_admin_c on cities_municipalities for all using (is_admin()) with check (is_admin());
+create policy geo_admin_b on barangays for all using (is_admin()) with check (is_admin());
+
+create policy st_read on fire_stations for select using (is_active or is_admin());
+create policy st_admin on fire_stations for all using (is_admin()) with check (is_admin());
+create policy sc_read on station_contacts for select using (true);
+create policy sc_admin on station_contacts for all using (is_admin()) with check (is_admin());
+create policy sp_staff on station_personnel for select using (is_staff());
+create policy sp_admin on station_personnel for all using (is_admin()) with check (is_admin());
+create policy sa_staff on station_availability for select using (is_staff());
+create policy sa_write on station_availability for all using (is_dispatcher()) with check (is_dispatcher());
+
+create policy u_self on users for select using (id = auth.uid() or is_admin());
+create policy u_self_upd on users for update using (id = auth.uid()) with check (id = auth.uid() and role_id = (select role_id from users where id = auth.uid()) and is_verified = (select is_verified from users where id = auth.uid()));
+create policy u_admin on users for all using (is_admin()) with check (is_admin());
+
+create policy inc_insert on fire_incidents for insert to authenticated with check (reporter_id = auth.uid() and status = 'received');
+create policy inc_own on fire_incidents for select using (reporter_id = auth.uid());
+create policy inc_staff on fire_incidents for select using (is_staff());
+create policy inc_dispatch on fire_incidents for update using (is_dispatcher()) with check (is_dispatcher());
+
+create policy ia_staff on incident_assignments for select using (is_staff());
+create policy ia_dispatch on incident_assignments for insert with check (is_dispatcher());
+create policy ia_update on incident_assignments for update using (is_staff()) with check (is_staff());
+
+create policy ish_own on incident_status_history for select using (exists(select 1 from fire_incidents i where i.id=incident_id and i.reporter_id=auth.uid()) or is_staff());
+create policy att_ins on incident_attachments for insert with check (uploaded_by = auth.uid());
+create policy att_read on incident_attachments for select using (is_staff() or exists(select 1 from fire_incidents i where i.id=incident_id and i.reporter_id=auth.uid()));
+create policy n_own on notifications for select using (user_id = auth.uid());
+create policy n_own_upd on notifications for update using (user_id = auth.uid());
+create policy pt_own on push_tokens for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create policy rl_staff on responder_locations for all using (is_staff()) with check (is_staff());
+create policy rl_citizen on responder_locations for select using (
+  (select (value)::text = 'true' from app_settings where key='share_responder_location')
+  and exists(select 1 from incident_assignments a join fire_incidents i on i.id=a.incident_id where a.id=assignment_id and i.reporter_id=auth.uid()));
+create policy set_read on app_settings for select using (true);
+create policy set_admin on app_settings for all using (is_admin()) with check (is_admin());
+create policy audit_admin on audit_logs for select using (is_admin());
