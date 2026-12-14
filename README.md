@@ -128,3 +128,16 @@ Red `#D32F2F`, white `#FFFFFF`, dark gray `#2B2B2B`. Large, always-visible Emerg
 
 ### Connected project
 Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). Admin helpers live in `admin/utils/supabase/`. Run `supabase/migrations/_all_in_one_setup.sql` once in the SQL editor of the project.
+
+## Phase 5: Nearest available station
+- `0005_candidates.sql` + Edge Function `rank-stations`: candidates → Routes API (traffic-aware) → ranked by **availability, then road ETA**. Eligible = active, status available/limited, ≥1 truck and ≥1 personnel. A dispatcher still authorizes assignments.
+- Mobile Nearest screen: permission flow, recommended station, ETA, road km, availability, call/details; falls back to straight-line when Routes is unavailable.
+- Stations show as unavailable until a dispatcher sets availability (admin UI in Phase 9). Until then you can set it in SQL: `update station_availability set status='available', trucks_available=1, personnel_available=4 where station_id = '...';`
+- Deployment steps: see `DEPLOY.md`.
+
+## Phase 6: Fire incident reporting
+- `0006_reporting.sql`: server-side validation (Region XII bounds, phone, lengths; status forced to `received`), dispatcher notification trigger, Realtime on incidents/history/notifications.
+- Mobile: report form with province/city pickers, auto GPS + draggable map pin, optional photo (5 MB, JPEG/PNG/WebP, private bucket), reference number (`FC-YYYYMMDD-NNNNNN`), confirmation screen, "My Reports" with live status stepper.
+- Rate limit: 3 reports / 15 min per user (database trigger). Dispatchers/admins get a row in `notifications`; push delivery is Phase 10.
+- Barangay is free text for now (`barangay_text`) until the official barangay list is loaded in Phase 9.
+- Run `0006_reporting.sql` in the SQL Editor (already appended to `_all_in_one_setup.sql` for fresh installs).
