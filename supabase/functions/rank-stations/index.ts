@@ -1,8 +1,54 @@
 // Ranks stations by AVAILABILITY first, then road travel time (Google Routes API, traffic-aware).
 // The Google key lives only here (secret GOOGLE_ROUTES_API_KEY). Requires a signed-in (incl. guest) user.
+// Uses the distance matrix when the key allows it, and falls back to per-station computeRoutes calls
+// because some keys are restricted to Compute Routes only (matrix then answers 403 ACCESS_DENIED).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+type LatLng = { lat: number; lng: number };
+type Road = { secs: number; meters: number };
+
+async function matrix(origin: LatLng, dests: LatLng[], key: string): Promise<Map<number, Road>> {
+  const out = new Map<number, Road>();
+  const r = await fetch('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'originIndex,destinationIndex,duration,distanceMeters,condition' },
+    body: JSON.stringify({
+      origins: [{ waypoint: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } } }],
+      destinations: dests.map((d) => ({ waypoint: { location: { latLng: { latitude: d.lat, longitude: d.lng } } } })),
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_AWARE',
+    }),
+  });
+  if (!r.ok) {
+    console.warn('matrix unavailable', r.status, (await r.text().catch(() => '')).slice(0, 200));
+    return out;
+  }
+  for (const e of await r.json())
+    if (e.condition === 'ROUTE_EXISTS') out.set(e.destinationIndex, { secs: parseInt(e.duration), meters: e.distanceMeters });
+  return out;
+}
+
+async function oneRoute(origin: LatLng, dest: LatLng, key: string): Promise<Road | null> {
+  try {
+    const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters' },
+      body: JSON.stringify({
+        origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
+        destination: { location: { latLng: { latitude: dest.lat, longitude: dest.lng } } },
+        travelMode: 'DRIVE',
+        routingPreference: 'TRAFFIC_AWARE',
+      }),
+    });
+    if (!r.ok) return null;
+    const rt = (await r.json()).routes?.[0];
+    return rt ? { secs: parseInt(rt.duration ?? '0'), meters: rt.distanceMeters ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -18,22 +64,22 @@ Deno.serve(async (req) => {
   if (!cands?.length) return json({ stations: [], road_based: false, recommended_id: null, note: 'No stations with a known location yet.' });
 
   // Road distance + traffic-aware time. Falls back to straight-line if the key/API is unavailable.
-  const road = new Map<number, { secs: number; meters: number }>();
+  const road = new Map<number, Road>();
   const key = Deno.env.get('GOOGLE_ROUTES_API_KEY');
+  const origin = { lat, lng };
   if (key) {
+    const located = cands.map((c: any, i: number) => ({ i, lat: c.lat, lng: c.lng })).filter((c: any) => c.lat != null && c.lng != null);
     try {
-      const r = await fetch('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'originIndex,destinationIndex,duration,distanceMeters,condition' },
-        body: JSON.stringify({
-          origins: [{ waypoint: { location: { latLng: { latitude: lat, longitude: lng } } } }],
-          destinations: cands.map((c: any) => ({ waypoint: { location: { latLng: { latitude: c.lat, longitude: c.lng } } } })),
-          travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE',
-        }),
-      });
-      if (r.ok) for (const e of await r.json())
-        if (e.condition === 'ROUTE_EXISTS') road.set(e.destinationIndex, { secs: parseInt(e.duration), meters: e.distanceMeters });
-    } catch (_) { /* fall back below */ }
+      const m = await matrix(origin, located.map((c: any) => ({ lat: c.lat, lng: c.lng })), key);
+      for (const [idx, r] of m) road.set(located[idx].i, r);
+    } catch (_) { /* try per-route below */ }
+
+    if (road.size === 0) {
+      // Per-station fallback, capped so a wide search cannot fan out into dozens of billed calls.
+      const targets = located.filter((c: any) => !road.has(c.i)).slice(0, 6);
+      const results = await Promise.all(targets.map((c: any) => oneRoute(origin, { lat: c.lat, lng: c.lng }, key)));
+      results.forEach((r, n) => { if (r) road.set(targets[n].i, r); });
+    }
   }
   const roadBased = road.size > 0;
 
