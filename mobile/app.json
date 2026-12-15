@@ -6,6 +6,12 @@
     "plugins": [
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "color": "#D32F2F"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "FireCall uses your location to find the nearest fire station."

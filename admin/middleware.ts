@@ -11,4 +11,4 @@ export async function middleware(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith('/users') && p.role_id !== 4) return deny();
   return getResponse();
 }
-export const config = { matcher: ['/dashboard/:path*', '/fire-stations/:path*', '/incidents/:path*', '/dispatch/:path*', '/users/:path*', '/locations/:path*', '/reports/:path*'] };
+export const config = { matcher: ['/dashboard/:path*', '/fire-stations/:path*', '/incidents/:path*', '/dispatch/:path*', '/users/:path*', '/locations/:path*', '/notifications/:path*', '/reports/:path*'] };
