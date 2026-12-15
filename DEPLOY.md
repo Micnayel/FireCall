@@ -1,7 +1,7 @@
 # FireCall: Deployment (tablet-friendly, browser only)
 
 ## A. Database (Supabase dashboard)
-1. SQL Editor → run `supabase/migrations/_all_in_one_setup.sql` (fresh project). If 0001-0004 already ran, run only `0005_candidates.sql`.
+1. SQL Editor → run `supabase/migrations/_all_in_one_setup.sql` (fresh project). If 0001-0004 already ran, run `0005_candidates.sql` → `0006_reporting.sql` → `0007_firefighter.sql` in order.
 2. Authentication → Sign In / Providers → enable **Anonymous sign-ins**.
 3. Make your first admin (see README, Phase 3).
 

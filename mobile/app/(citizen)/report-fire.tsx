@@ -69,7 +69,7 @@ export default function ReportFire() {
       {inp('description', 'Describe the fire (what is burning, size, people trapped?)', { minHeight: 80, textAlignVertical: 'top' })}
       <Label t="Location" />{inp('address', 'Incident address / landmark')}
       <Chips items={provinces.map(p => ({ key: p.id, label: p.name }))} value={provId} onChange={id => { setProvId(id); setCityId(null); }} />
-      {provId && <Chips items={cities.filter(c => c.province_id === provId).map(c => ({ key: c.id, label: c.name }))} value={cityId} onChange={setCityId} />}
+      {provId && <Chips items={cities.filter(c => c.province_id === provId).map(c => ({ key: c.id, label: c.name }))} value={cityId} onChange={id => setCityId(id)} />}
       {(bad.includes('province') || bad.includes('city')) && <Text style={s.errT}>Select province and city/municipality.</Text>}
       {inp('barangay', 'Barangay')}
       {gps === 'denied' && <Text style={s.warn}>Location permission is off. Tap the map to place the pin on the incident.</Text>}

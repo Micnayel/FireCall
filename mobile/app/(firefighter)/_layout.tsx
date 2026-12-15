@@ -1,3 +1,14 @@
-import { Stack } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../constants/theme';
-export default function FFLayout() { return <Stack screenOptions={{ headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }} />; }
+const icon = (n: keyof typeof Ionicons.glyphMap) => ({ color, size }: { color: string; size: number }) => <Ionicons name={n} color={color} size={size} />;
+export default function FirefighterTabs() {
+  return (
+    <Tabs screenOptions={{ tabBarActiveTintColor: colors.red, tabBarInactiveTintColor: colors.grayMid, headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }}>
+      <Tabs.Screen name="dashboard" options={{ title: 'Firefighter', tabBarLabel: 'Dashboard', tabBarIcon: icon('shield-half') }} />
+      <Tabs.Screen name="incidents" options={{ title: 'My Incidents', tabBarLabel: 'Incidents', tabBarIcon: icon('flame') }} />
+      <Tabs.Screen name="incident-details" options={{ href: null, title: 'Incident' }} />
+      <Tabs.Screen name="routing-assistance" options={{ href: null, title: 'Routing' }} />
+    </Tabs>
+  );
+}

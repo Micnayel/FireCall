@@ -141,3 +141,11 @@ Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - Rate limit: 3 reports / 15 min per user (database trigger). Dispatchers/admins get a row in `notifications`; push delivery is Phase 10.
 - Barangay is free text for now (`barangay_text`) until the official barangay list is loaded in Phase 9.
 - Run `0006_reporting.sql` in the SQL Editor (already appended to `_all_in_one_setup.sql` for fresh installs).
+
+## Phase 7: Firefighter app
+- `0007_firefighter.sql`: `respond_assignment()` (assignment + incident status kept in sync, forward-only, logged note), `set_responder_location()`, `my_station()` / `my_assignments()` read models, crew notifications on assignment, and tighter RLS — firefighters only see assignments and incidents for their own station, and can no longer write `incident_assignments` directly.
+- Mobile `(firefighter)` tab: **Dashboard** (station, availability, counts, unread alerts), **My Incidents** (active/closed, realtime), **Incident details** (map, reporter call, timeline, status actions), **Routing assistance** (straight-line distance, Google Maps navigation, optional 30 s location sharing when `app_settings.share_responder_location` is true).
+- Assignment flow: dispatcher assigns → crew `pending` → **Accept** → **En route** → **On scene** → **Mark resolved** (incident becomes `resolved` and `resolved_at` is set). `Decline` closes the assignment without touching the incident.
+- A firefighter needs a row in `station_personnel`. Demo link:
+  `insert into station_personnel(station_id,user_id,rank,is_on_duty) values ('<station>','<user>','SFO4',true);`
+- Road distance and traffic ETA stay in Phase 8 (`route-to-incident`); Phase 7 shows straight-line only.
