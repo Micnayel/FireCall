@@ -10,6 +10,13 @@
         {
           "locationWhenInUsePermission": "FireCall uses your location to find the nearest fire station."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach a photo of the fire to your report.",
+          "cameraPermission": "Take a photo of the fire to attach to your report."
+        }
       ]
     ],
     "android": {

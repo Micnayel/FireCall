@@ -10,7 +10,8 @@ export default function CitizenTabs() {
       <Tabs.Screen name="nearest-station" options={{ title: 'Nearest Station', tabBarLabel: 'Nearest', tabBarIcon: icon('locate') }} />
       <Tabs.Screen name="report-fire" options={{ title: 'Report Fire', tabBarLabel: 'Report', tabBarIcon: icon('flame') }} />
       <Tabs.Screen name="incident-history" options={{ title: 'My Reports', tabBarLabel: 'History', tabBarIcon: icon('time') }} />
-          <Tabs.Screen name="station/[id]" options={{ href: null }} />
+          <Tabs.Screen name="report-confirmation" options={{ href: null, title: 'Report Sent' }} />
+      <Tabs.Screen name="station/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

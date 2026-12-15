@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { supabaseBrowser } from '../../services/supabase';
+import { supabaseBrowser } from '@/services/supabase';
 type S = { id: string; official_name: string; province: string; city: string; address: string; phone: string | null; lat: number | null; lng: number | null; is_active: boolean; is_verified: boolean };
 export default function FireStations() {
   const sb = supabaseBrowser(); const [rows, setRows] = useState<S[]>([]); const [edit, setEdit] = useState<S | null>(null); const [msg, setMsg] = useState('');

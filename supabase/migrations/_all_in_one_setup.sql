@@ -311,3 +311,52 @@ select v.name, p.id, v.is_city from (values
 insert into fire_stations(official_name,province_id,city_municipality_id,address,is_verified,data_source)
 select c.name||' Fire Station', c.province_id, c.id, 'ADDRESS PENDING', false, 'Owner-provided list; awaiting BFP-12 verification'
 from cities_municipalities c;
+-- Phase 5: richer candidate list for the nearest-AVAILABLE-station ranking.
+drop function if exists candidate_stations(double precision, double precision, int);
+create function candidate_stations(lat double precision, lng double precision, max_results int default 10)
+returns table(station_id uuid, official_name text, city text, phone text, lat double precision, lng double precision,
+              straight_km numeric, status availability_status, trucks_available int, personnel_available int)
+language sql stable security definer set search_path=public as $$
+  select s.id, s.official_name, c.name,
+         (select sc.phone from station_contacts sc where sc.station_id=s.id order by sc.is_primary desc limit 1),
+         st_y(s.location::geometry), st_x(s.location::geometry),
+         round((st_distance(s.location, st_point(candidate_stations.lng, candidate_stations.lat)::geography)/1000)::numeric,2),
+         coalesce(a.status,'unavailable'), coalesce(a.trucks_available,0), coalesce(a.personnel_available,0)
+  from fire_stations s
+  join cities_municipalities c on c.id = s.city_municipality_id
+  left join station_availability a on a.station_id = s.id
+  where s.is_active and s.location is not null
+  order by st_distance(s.location, st_point(candidate_stations.lng, candidate_stations.lat)::geography)
+  limit max_results $$;
+revoke all on function candidate_stations(double precision,double precision,int) from public, anon;
+grant execute on function candidate_stations(double precision,double precision,int) to authenticated;
+-- Phase 6: incident validation, dispatcher notification, realtime tracking.
+alter table fire_incidents add column barangay_text text;
+
+create function validate_incident() returns trigger language plpgsql as $$
+begin
+  if new.location is null
+     or st_y(new.location::geometry) not between 4 and 10.5 or st_x(new.location::geometry) not between 121 and 127 then
+    raise exception 'Incident location must be within the Region XII area.';
+  end if;
+  if length(trim(new.reporter_name)) < 2 or length(new.reporter_name) > 100 then raise exception 'Invalid reporter name.'; end if;
+  if new.reporter_phone !~ '^(\+63|0)[0-9]{9,10}$' then raise exception 'Invalid contact number.'; end if;
+  if length(trim(new.description)) < 5 or length(new.description) > 1000 then raise exception 'Description must be 5 to 1000 characters.'; end if;
+  if length(trim(new.address)) < 3 or length(new.address) > 300 then raise exception 'Invalid address.'; end if;
+  new.status := 'received'; new.verified_by := null; new.assigned_station_id := null; new.resolved_at := null;
+  return new;
+end $$;
+create trigger trg_validate before insert on fire_incidents for each row execute function validate_incident();
+
+-- Notify verified dispatchers/admins (push delivery added in Phase 10).
+create function notify_dispatchers() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  insert into notifications(user_id, incident_id, title, body)
+  select u.id, new.id, 'New fire report ' || new.reference_no, new.incident_type || ' · ' || new.address
+  from users u where u.role_id in (3,4) and u.is_verified and u.is_active;
+  return new;
+end $$;
+create trigger trg_notify after insert on fire_incidents for each row execute function notify_dispatchers();
+
+-- Live status for reporters (RLS still applies to what each person receives).
+alter publication supabase_realtime add table fire_incidents, incident_status_history, notifications;
