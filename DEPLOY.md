@@ -36,3 +36,27 @@ CLI alternative: `supabase functions deploy rank-stations --project-ref fchfxqvs
 - Root Directory must be `admin`. Framework preset: Next.js.
 - Env vars must be set for **Production** and redeployed after changing them.
 - 404 after deploy usually means the Root Directory is wrong.
+
+## E. Production checklist & verification (Phase 11)
+Run these before calling a build production:
+
+```bash
+# unit tests + typecheck (both apps)
+cd mobile && npm ci --legacy-peer-deps && npx tsc --noEmit && npx jest --ci
+cd ../admin && npm ci --legacy-peer-deps && npx tsc --noEmit && npm test && npm run build
+
+# migration parity + deployed functions (needs SUPABASE_ACCESS_TOKEN)
+npx supabase@latest migration list --remote fchfxqvsxhneqolbdqzz
+npx supabase@latest functions list --project-ref fchfxqvsxhneqolbdqzz
+
+# live end-to-end (17 checks; self-cleaning with DATABASE_URL + pg)
+SUPABASE_URL=... SUPABASE_ANON_KEY=... ADMIN_EMAIL=... ADMIN_PASSWORD=... \
+FIREFIGHTER_EMAIL=... FIREFIGHTER_PASSWORD=... DATABASE_URL=... PG_PATH=... \
+node scripts/e2e.mjs
+```
+
+Owner-only steps that cannot be automated here:
+1. **Rotate secrets shared in chat**: the Supabase personal access token (`sbp_…`, full account scope) and confirm the DB password; restrict the Google Routes key to the Routes API + app restrictions; replace the placeholder Maps keys in `mobile/app.json` with bundle-restricted keys.
+2. **Mobile release**: `cd mobile && eas init` (writes `extra.eas.projectId` for push tokens), add Firebase `google-services.json` for Android push, then `eas build --profile preview` / `--profile production` (see `mobile/eas.json`). Expo Go cannot receive Android remote push — test push with a dev build.
+3. **Admin release**: import the repo in Vercel with root directory `admin`, set `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, then set that URL as the Supabase **Site URL** (Authentication → URL Configuration).
+4. **Real data**: seeded stations are unverified samples (`is_verified=false`) — load official BFP-12 names/addresses/hotlines/GPS (admin → Fire Stations) and barangays (admin → Locations) before public launch; dispatch to a station is blocked until it is verified.

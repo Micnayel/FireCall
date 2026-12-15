@@ -3,6 +3,7 @@
     "name": "FireCall",
     "slug": "firecall",
     "scheme": "firecall",
+    "version": "1.0.0",
     "plugins": [
       "expo-router",
       [
@@ -26,6 +27,7 @@
       ]
     ],
     "android": {
+      "package": "com.firecall.app",
       "config": {
         "googleMaps": {
           "apiKey": "REPLACE_WITH_RESTRICTED_ANDROID_MAPS_KEY"
@@ -33,6 +35,7 @@
       }
     },
     "ios": {
+      "bundleIdentifier": "com.firecall.app",
       "config": {
         "googleMapsApiKey": "REPLACE_WITH_RESTRICTED_IOS_MAPS_KEY"
       }

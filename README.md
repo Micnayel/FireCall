@@ -94,7 +94,7 @@ Red `#D32F2F`, white `#FFFFFF`, dark gray `#2B2B2B`. Large, always-visible Emerg
 - Confirm the official emergency number before it is hard-coded.
 
 ## 9. Phases
-1 Architecture ✅ → 2 UI/UX → 3 Supabase/auth → 4 Directory → 5 Nearest locator → 6 Reporting → 7 Firefighter app → 8 Routing → 9 Admin → 10 Notifications → 11 Testing/deploy
+1 Architecture ✅ → 2 UI/UX → 3 Supabase/auth → 4 Directory → 5 Nearest locator → 6 Reporting → 7 Firefighter app → 8 Routing → 9 Admin ✅ → 10 Notifications ✅ → 11 Testing/deploy ✅
 
 ## Phase 2 notes
 - UI built: citizen tabs, home, directory (search + province filter), nearest-station (real GPS permission flow), report form (validation only), tracking preview.
@@ -174,3 +174,11 @@ Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - Admin: **Alerts** page (`/notifications`, middleware-gated) + unread badge in the sidebar (30 s poll).
 - Verified live: reporter notification on verify, pg_net → `send-push` returned 200 with `no_tokens` skip, wrong secret → 401, and a fake device token was sent, failed at Expo, and got pruned (`removed_tokens: 1`). Mobile `tsc` clean and Metro bundles; admin `/notifications` serves 200.
 - **To receive real pushes:** run `eas init` (creates the EAS project) so `getExpoPushTokenAsync` gets a projectId, and add `google-services.json` (FCM) for Android EAS builds — Expo Go on Android no longer supports remote push, so test with a dev build. iOS needs a push-capable build too. Registration degrades silently until then; the in-app inbox always works.
+
+## Phase 11: Testing & deploy readiness
+- **Unit tests**: mobile (`jest-expo`, `mobile/services/__tests__/geo-routing.test.ts` — haversine, polyline decode, `fetchRoute` contract) via `npm test` in `mobile/`; admin (`node:test` + `tsx`, pure helpers in `services/admin.ts`) via `npm test` in `admin/`. Run: mobile 8/8, admin 5/5.
+- **Live E2E harness**: `scripts/e2e.mjs` — 17 assertions over HTTPS (anon reporting, 3-per-15-min rate limit, citizen RLS isolation, dispatcher verify/dispatch/duplicate-reject, crew accept→en-route, `route-to-incident`, `rank-stations`, reporter notifications on verify/resolve, `send-push` 401 without secret, citizen blocked from dispatcher RPCs). Env-driven (see header); self-cleans when `DATABASE_URL` + a `pg` driver (`npm i pg` or `PG_PATH`) are provided.
+- **CI**: `.github/workflows/ci.yml` — on push/PR: mobile `tsc` + jest, admin `tsc` + unit tests + `next build` (Node 20, `--legacy-peer-deps`).
+- **Deploy config**: `mobile/eas.json` (development/preview/production profiles; production Android = app-bundle), `app.json` now sets `android.package` + `ios.bundleIdentifier` (`com.firecall.app`) and version 1.0.0 — required before `eas build`. `supabase/config.jsonc` added via CLI init with `project_id` pinned to the live ref.
+- **Verified live**: `supabase migration list --remote` shows local = remote `0001`–`0010` exactly; all three Edge Functions ACTIVE (`rank-stations`/`route-to-incident` verify_jwt=true, `send-push` =false by design); admin `next build` passes; Metro bundles; `expo config` resolves package/bundle IDs and plugins.
+- **Still manual before public launch** (owner actions, see DEPLOY.md §E): `eas init` + Firebase `google-services.json` for device push; replace placeholder Maps keys in `app.json` with bundle-restricted keys; restrict the server Routes key; rotate the pasted Supabase access token; load official BFP station data (all seeded stations are still `is_verified=false` samples) and barangays.
