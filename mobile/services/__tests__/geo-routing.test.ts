@@ -1,3 +1,5 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
 jest.mock('../supabase', () => ({
   supabase: { functions: { invoke: jest.fn() } },
 }));
@@ -41,26 +43,30 @@ describe('decodePolyline', () => {
 
 describe('fetchRoute', () => {
   const assignment = { assignment_id: 'a-1' } as never;
+  const invokeMock = supabase.functions.invoke as unknown as {
+    mockResolvedValue: (v: { data: unknown; error: unknown }) => void;
+    mock: { calls: unknown[][] };
+  };
 
   it('throws when the edge function returns an error payload', async () => {
-    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: { error: 'Assignment not found' }, error: null });
+    invokeMock.mockResolvedValue({ data: { error: 'Assignment not found' }, error: null });
     await expect(fetchRoute(assignment)).rejects.toThrow('Assignment not found');
   });
 
   it('throws when the function itself fails', async () => {
-    (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: new Error('503') });
+    invokeMock.mockResolvedValue({ data: null, error: new Error('503') });
     await expect(fetchRoute(assignment)).rejects.toThrow();
   });
 
   it('passes assignment_id and origin through', async () => {
-    (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+    invokeMock.mockResolvedValue({
       data: { road_based: true, routes: [], destination: null, origin: null, straight_km: null, note: null },
       error: null,
     });
     const r = await fetchRoute(assignment, { lat: 6.49, lng: 124.84 });
-    expect(supabase.functions.invoke).toHaveBeenCalledWith('route-to-incident', {
-      body: { assignment_id: 'a-1', lat: 6.49, lng: 124.84 },
-    });
+    const [fn, opts] = invokeMock.mock.calls[invokeMock.mock.calls.length - 1];
+    expect(fn).toBe('route-to-incident');
+    expect(opts).toEqual({ body: { assignment_id: 'a-1', lat: 6.49, lng: 124.84 } });
     expect(r.road_based).toBe(true);
   });
 });
