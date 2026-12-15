@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, View, Text, Pressable, Linking, ActivityIndicator, StyleSheet } from 'react-native';
 import { useLocalSearchParams, Stack } from 'expo-router';
-import MapView, { Marker } from 'react-native-maps';
+import FireMap from '../../../components/FireMap';
 import { fetchStation, haversineKm, Station } from '../../../services/stations';
 import { useUserLocation } from '../../../hooks/useUserLocation';
 import { colors } from '../../../constants/theme';
@@ -24,9 +24,12 @@ export default function StationDetails() {
       <Stack.Screen options={{ headerShown: true, title: st.official_name, headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }} />
       {!st.is_verified && <Text style={s.warn}>This station's details have not been verified yet. Confirm the number before relying on it.</Text>}
       {has ? (
-        <MapView style={s.map} initialRegion={{ latitude: st.lat!, longitude: st.lng!, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
-          <Marker coordinate={{ latitude: st.lat!, longitude: st.lng! }} title={st.official_name} pinColor={colors.red} />
-        </MapView>) : <Text style={s.warn}>Location not yet available for this station.</Text>}
+        <FireMap
+          style={s.map}
+          center={{ lat: st.lat!, lng: st.lng! }}
+          zoom={14}
+          markers={[{ id: 'station', point: { lat: st.lat!, lng: st.lng! } }]}
+        />) : <Text style={s.warn}>Location not yet available for this station.</Text>}
       <View style={s.card}>
         <Row k="Station" v={st.official_name} /><Row k="Type" v={st.type === 'main' ? 'Main station' : 'Substation'} />
         <Row k="Province" v={st.province} /><Row k="City / Municipality" v={st.city} /><Row k="Barangay" v={st.barangay} />

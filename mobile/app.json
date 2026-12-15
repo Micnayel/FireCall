@@ -24,15 +24,11 @@
           "photosPermission": "Attach a photo of the fire to your report.",
           "cameraPermission": "Take a photo of the fire to attach to your report."
         }
-      ]
+      ],
+      "@rnmapbox/maps"
     ],
     "android": {
       "package": "com.firecall.app",
-      "config": {
-        "googleMaps": {
-          "apiKey": "REPLACE_WITH_RESTRICTED_ANDROID_MAPS_KEY"
-        }
-      },
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -40,10 +36,7 @@
       ]
     },
     "ios": {
-      "bundleIdentifier": "com.firecall.app",
-      "config": {
-        "googleMapsApiKey": "REPLACE_WITH_RESTRICTED_IOS_MAPS_KEY"
-      }
+      "bundleIdentifier": "com.firecall.app"
     },
     "extra": {
       "router": {},

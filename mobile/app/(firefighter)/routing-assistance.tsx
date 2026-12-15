@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, Text, Pressable, Linking, ActivityIndicator, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, Stack } from 'expo-router';
-import MapView, { Marker, Polyline } from 'react-native-maps';
+import FireMap from '../../components/FireMap';
 import * as Location from 'expo-location';
 import { fetchAssignments, locationSharingEnabled, shareLocation, Assignment } from '../../services/assignments';
 import { fetchRoute, decodePolyline, RouteResult } from '../../services/routing';
@@ -72,21 +72,29 @@ export default function RoutingAssistance() {
 
   const has = a.lat != null && a.lng != null;
   const best = route?.routes[picked] ?? null;
-  const line = best?.polyline ? decodePolyline(best.polyline) : [];
-  const region = me
-    ? { latitude: (me.lat + (a.lat ?? me.lat)) / 2, longitude: (me.lng + (a.lng ?? me.lng)) / 2, latitudeDelta: 0.06, longitudeDelta: 0.06 }
-    : has ? { latitude: a.lat!, longitude: a.lng!, latitudeDelta: 0.03, longitudeDelta: 0.03 } : null;
+  const line = best?.polyline ? decodePolyline(best.polyline).map((p) => ({ lat: p.latitude, lng: p.longitude })) : [];
+  const incidentPt = has ? { lat: a.lat!, lng: a.lng! } : null;
+  const fit = line.length > 1 ? line : me && incidentPt ? [me, incidentPt] : incidentPt ? [incidentPt] : null;
+  const center = me && incidentPt
+    ? { lat: (me.lat + incidentPt.lat) / 2, lng: (me.lng + incidentPt.lng) / 2 }
+    : incidentPt;
 
   return (
     <ScrollView style={{ backgroundColor: colors.grayLight }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Routing assistance', headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }} />
 
-      {region && (
-        <MapView style={s.map} initialRegion={region}>
-          {line.length > 1 && <Polyline coordinates={line} strokeColor={colors.red} strokeWidth={5} />}
-          {me && <Marker coordinate={{ latitude: me.lat, longitude: me.lng }} title="You" pinColor="blue" />}
-          {has && <Marker coordinate={{ latitude: a.lat!, longitude: a.lng! }} title={a.incident_type} description={a.address} pinColor={colors.red} />}
-        </MapView>)}
+      {center && (
+        <FireMap
+          style={s.map}
+          center={center}
+          zoom={14}
+          fit={fit}
+          line={line.length > 1 ? line : null}
+          markers={[
+            ...(me ? [{ id: 'me', point: me, color: '#1E88E5' }] : []),
+            ...(incidentPt ? [{ id: 'incident', point: incidentPt, color: colors.red }] : []),
+          ]}
+        />)}
 
       <View style={s.card}>
         <Text style={s.ref}>{a.reference_no}</Text>

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, View, Text, Pressable, Linking, ActivityIndicator, TextInput, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter, Stack } from 'expo-router';
-import MapView, { Marker } from 'react-native-maps';
+import FireMap from '../../components/FireMap';
 import { fetchAssignments, fetchHistory, respond, Assignment, AssignmentStatus, HistoryRow } from '../../services/assignments';
 import { colors } from '../../constants/theme';
 
@@ -52,9 +52,12 @@ export default function IncidentDetails() {
       {err && <Text style={s.err}>{err}</Text>}
 
       {has ? (
-        <MapView style={s.map} initialRegion={{ latitude: a.lat!, longitude: a.lng!, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
-          <Marker coordinate={{ latitude: a.lat!, longitude: a.lng! }} title={a.incident_type} description={a.address} pinColor={colors.red} />
-        </MapView>) : <Text style={s.warn}>This report has no map pin.</Text>}
+        <FireMap
+          style={s.map}
+          center={{ lat: a.lat!, lng: a.lng! }}
+          zoom={14}
+          markers={[{ id: 'incident', point: { lat: a.lat!, lng: a.lng! } }]}
+        />) : <Text style={s.warn}>This report has no map pin.</Text>}
 
       <View style={s.card}>
         <Text style={s.type}>{a.incident_type}</Text>
