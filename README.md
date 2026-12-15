@@ -149,3 +149,10 @@ Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - A firefighter needs a row in `station_personnel`. Demo link:
   `insert into station_personnel(station_id,user_id,rank,is_on_duty) values ('<station>','<user>','SFO4',true);`
 - Road distance and traffic ETA stay in Phase 8 (`route-to-incident`); Phase 7 shows straight-line only.
+
+## Phase 8: Routing
+- Edge Function `route-to-incident` (`supabase/functions/route-to-incident/index.ts`): resolves the assignment with the caller's JWT (RLS decides access), then calls Google Routes API `computeRoutes` with `TRAFFIC_AWARE_OPTIMAL` and alternatives. Returns primary + alternative routes (ETA, km, encoded polyline) plus the origin/destination it used.
+- Origin is the responder's live GPS when sent, otherwise the station's GPS. Everything degrades to straight-line distance with `road_based: false` when the key is missing, the API rejects the request, or no route exists — the screen never dead-ends.
+- Mobile **Routing assistance**: map with the route polyline, selectable route options (ETA/km per option), "Start navigation" handoff to Google Maps, reporter call, and the opt-in 30 s responder location sharing from Phase 7.
+- Deploy steps: see `DEPLOY.md` section B (same `GOOGLE_ROUTES_API_KEY` secret as `rank-stations`, Verify JWT ON).
+- Still straight-line only: the citizen **Nearest Station** screen ranks with `rank-stations` (already road-aware), while Phase 8 adds the responder's turn-by-turn view.

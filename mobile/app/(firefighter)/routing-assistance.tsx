@@ -1,36 +1,65 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, Text, Pressable, Linking, ActivityIndicator, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, Stack } from 'expo-router';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { fetchAssignments, locationSharingEnabled, shareLocation, Assignment } from '../../services/assignments';
+import { fetchRoute, decodePolyline, RouteResult } from '../../services/routing';
 import { haversineKm } from '../../services/stations';
 import { colors } from '../../constants/theme';
 
 export default function RoutingAssistance() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [a, setA] = useState<Assignment | null | undefined>(undefined);
-  const [perm, setPerm] = useState<'unknown' | 'granted' | 'denied'>('unknown');
+  const [route, setRoute] = useState<RouteResult | null>(null);
+  const [picked, setPicked] = useState(0);
+  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
   const [km, setKm] = useState<number | null>(null);
+  const [loadingRoute, setLoadingRoute] = useState(false);
+  const [perm, setPerm] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const [sharing, setSharing] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { fetchAssignments().then(l => setA(l.find(r => r.assignment_id === id) ?? null)); locationSharingEnabled().then(setCanShare); }, [id]);
+  const loadRoute = useCallback(async (assignment: Assignment, here?: { lat: number; lng: number }) => {
+    setLoadingRoute(true);
+    try { const r = await fetchRoute(assignment, here); setRoute(r); setPicked(0); }
+    catch (e) { setMsg((e as Error).message); setRoute({ road_based: false, routes: [], destination: null, origin: null, straight_km: null, note: 'Routing service is not available yet. Use the map buttons below.' }); }
+    finally { setLoadingRoute(false); }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      const list = await fetchAssignments();
+      const found = list.find(r => r.assignment_id === id) ?? null;
+      setA(found);
+      setCanShare(await locationSharingEnabled());
+      if (found) {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (status !== 'granted') { setPerm('denied'); return loadRoute(found); }
+          setPerm('granted');
+          const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+          const here = { lat: coords.latitude, lng: coords.longitude };
+          setMe(here);
+          if (found.lat != null && found.lng != null) setKm(haversineKm(here, { lat: found.lat, lng: found.lng }));
+          await loadRoute(found, here);
+        } catch { await loadRoute(found); }
+      }
+    })();
+  }, [id, loadRoute]);
 
   const pushLocation = useCallback(async () => {
     if (!a) return;
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') { setPerm('denied'); setSharing(false); return; }
-      setPerm('granted');
       const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      if (a.lat != null && a.lng != null) setKm(haversineKm({ lat: coords.latitude, lng: coords.longitude }, { lat: a.lat, lng: a.lng }));
+      setMe({ lat: coords.latitude, lng: coords.longitude });
       await shareLocation(a.assignment_id, coords.latitude, coords.longitude);
     } catch (e) { setMsg((e as Error).message); setSharing(false); }
   }, [a]);
 
-  useEffect(() => { // stop broadcasting as soon as the screen loses focus
+  useEffect(() => { // stop broadcasting when the screen loses focus
     if (!sharing) { if (timer.current) clearInterval(timer.current); timer.current = null; return; }
     pushLocation();
     timer.current = setInterval(pushLocation, 30000);
@@ -40,24 +69,58 @@ export default function RoutingAssistance() {
 
   if (a === undefined) return <ActivityIndicator color={colors.red} style={{ marginTop: 60 }} />;
   if (!a) return <Text style={{ padding: 24, color: colors.grayMid }}>Incident not found.</Text>;
+
   const has = a.lat != null && a.lng != null;
+  const best = route?.routes[picked] ?? null;
+  const line = best?.polyline ? decodePolyline(best.polyline) : [];
+  const region = me
+    ? { latitude: (me.lat + (a.lat ?? me.lat)) / 2, longitude: (me.lng + (a.lng ?? me.lng)) / 2, latitudeDelta: 0.06, longitudeDelta: 0.06 }
+    : has ? { latitude: a.lat!, longitude: a.lng!, latitudeDelta: 0.03, longitudeDelta: 0.03 } : null;
 
   return (
     <ScrollView style={{ backgroundColor: colors.grayLight }} contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Routing assistance', headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }} />
+
+      {region && (
+        <MapView style={s.map} initialRegion={region}>
+          {line.length > 1 && <Polyline coordinates={line} strokeColor={colors.red} strokeWidth={5} />}
+          {me && <Marker coordinate={{ latitude: me.lat, longitude: me.lng }} title="You" pinColor="blue" />}
+          {has && <Marker coordinate={{ latitude: a.lat!, longitude: a.lng! }} title={a.incident_type} description={a.address} pinColor={colors.red} />}
+        </MapView>)}
+
       <View style={s.card}>
         <Text style={s.ref}>{a.reference_no}</Text>
         <Text style={s.type}>{a.incident_type}</Text>
         <Text style={s.muted}>{a.address}</Text>
-        <Text style={[s.big, { marginTop: 8 }]}>{km != null ? `${km.toFixed(1)} km` : '— km'}</Text>
-        <Text style={s.muted}>Straight-line distance from your position. Road distance and traffic ETA arrive in Phase 8.</Text>
-        {perm === 'denied' && <Text style={s.warn}>Location permission denied — turn it on in Settings to see distance and share your position.</Text>}
+        {loadingRoute ? <ActivityIndicator color={colors.red} style={{ marginTop: 10 }} /> : best ? (
+          <>
+            <Text style={s.big}>{best.eta_min} min</Text>
+            <Text style={s.muted}>{best.km} km by road · traffic-aware · {best.label}</Text>
+          </>
+        ) : (
+          <Text style={[s.big, { marginTop: 8 }]}>{km != null ? `${km.toFixed(1)} km` : route?.straight_km != null ? `${route.straight_km} km` : '— km'}</Text>
+        )}
+        {(route?.note || (route && !route.road_based)) && <Text style={s.note}>{route?.note ?? 'Straight-line distance only.'}</Text>}
+        {perm === 'denied' && <Text style={s.warn}>Location permission denied — showing the station-to-incident route instead of yours.</Text>}
         {msg && <Text style={s.err}>{msg}</Text>}
       </View>
 
+      {route && route.routes.length > 1 && (
+        <View style={s.card}>
+          <Text style={s.label}>Route options</Text>
+          {route.routes.map((r, i) => (
+            <Pressable key={r.index} onPress={() => setPicked(i)} style={[s.option, i === picked && s.optionOn]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.optEta, i === picked && { color: '#fff' }]}>{r.eta_min} min</Text>
+                <Text style={[s.muted, i === picked && { color: '#fff' }]}>{r.km} km · {r.label}</Text>
+              </View>
+              {i === picked && <Text style={{ color: '#fff', fontWeight: '900' }}>SELECTED</Text>}
+            </Pressable>))}
+        </View>)}
+
       <Pressable style={[s.btn, s.primary, !has && { opacity: 0.4 }]} disabled={!has}
         onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}&travelmode=driving`)}>
-        <Text style={s.primaryT}>NAVIGATE IN GOOGLE MAPS</Text>
+        <Text style={s.primaryT}>START NAVIGATION</Text>
       </Pressable>
       <Pressable style={s.btn} onPress={() => Linking.openURL(`tel:${a.reporter_phone.replace(/[^0-9+]/g, '')}`)}>
         <Text style={s.btnT}>CALL REPORTER</Text>
@@ -78,12 +141,17 @@ export default function RoutingAssistance() {
 }
 
 const s = StyleSheet.create({
+  map: { height: 220, borderRadius: 16 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 2 },
   ref: { fontSize: 18, fontWeight: '900', color: colors.gray },
   type: { color: colors.gray, fontWeight: '700', textTransform: 'capitalize' },
   muted: { color: colors.grayMid },
   big: { fontSize: 34, fontWeight: '900', color: colors.gray },
   label: { fontSize: 12, color: colors.grayMid, textTransform: 'uppercase', fontWeight: '800', marginBottom: 4 },
+  note: { color: colors.grayMid, fontSize: 12, marginTop: 6 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, marginTop: 8 },
+  optionOn: { backgroundColor: colors.red, borderColor: colors.red },
+  optEta: { fontWeight: '900', color: colors.gray, fontSize: 16 },
   btn: { backgroundColor: '#fff', borderWidth: 2, borderColor: colors.red, padding: 16, borderRadius: 14, alignItems: 'center' },
   primary: { backgroundColor: colors.gray, borderColor: colors.gray }, primaryT: { color: '#fff', fontWeight: '900' }, btnT: { color: colors.red, fontWeight: '900' },
   warn: { backgroundColor: '#FFF3C4', color: '#7A5A00', padding: 10, borderRadius: 10, marginTop: 8 },

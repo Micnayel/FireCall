@@ -5,11 +5,17 @@
 2. Authentication → Sign In / Providers → enable **Anonymous sign-ins**.
 3. Make your first admin (see README, Phase 3).
 
-## B. Edge Function `rank-stations`
+## B. Edge Functions
+
+Both functions read the Google key from the same secret (`GOOGLE_ROUTES_API_KEY`, Routes API enabled and restricted to it). Deploy each with **Verify JWT ON**.
+
 1. Google Cloud → enable **Routes API**; create an API key restricted to Routes API.
 2. Supabase → Edge Functions → **Secrets** → add `GOOGLE_ROUTES_API_KEY`.
 3. Edge Functions → **Deploy a new function** → name `rank-stations` → paste `supabase/functions/rank-stations/index.ts` → Deploy (keep "Verify JWT" ON).
-Without the key the app still works but shows straight-line distance only.
+4. Same again for `route-to-incident` → paste `supabase/functions/route-to-incident/index.ts` → Deploy.
+Without the key both functions still respond, but with straight-line distance only (`road_based: false`).
+
+CLI alternative: `supabase functions deploy rank-stations --project-ref fchfxqvsxhneqolbdqzz` (then the same for `route-to-incident`).
 
 ## C. Admin website → gets your link
 1. vercel.com → sign in with GitHub → **Add New → Project** → import `firecall`.
