@@ -90,7 +90,7 @@ export function Button({
   };
   return (
     <button type={type} onClick={onClick} disabled={disabled}
-      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed ${styles[variant]} ${className}`}>
+      className={`rounded-lg px-3.5 py-2 min-h-[36px] text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 ${styles[variant]} ${className}`}>
       {children}
     </button>
   );

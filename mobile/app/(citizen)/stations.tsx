@@ -24,9 +24,18 @@ export default function Stations() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.grayLight }}>
       <View style={{ padding: 16, gap: 10 }}>
-        <TextInput placeholder="Search station, city or barangay" value={q} onChangeText={setQ} style={s.input} />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <TextInput placeholder="Search station, city or barangay" value={q} onChangeText={setQ} style={[s.input, { flex: 1 }]} returnKeyType="search" />
+          {q.length > 0 && (
+            <Pressable onPress={() => setQ('')} accessibilityRole="button" accessibilityLabel="Clear search"
+              style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 }}>
+              <Text style={{ color: colors.red, fontWeight: '900' }}>✕</Text>
+            </Pressable>
+          )}
+        </View>
         <Chips items={provinces} value={prov} onChange={v => { setProv(v); setCity('All'); }} />
         <Chips items={cities} value={city} onChange={setCity} />
+        {!loading && !err && <Text style={{ color: colors.grayMid, fontSize: 12 }}>{data.length} station{data.length === 1 ? '' : 's'} found</Text>}
       </View>
       {loading ? <ActivityIndicator color={colors.red} style={{ marginTop: 40 }} /> : err ? (
         <Pressable onPress={load}><Text style={{ textAlign: 'center', color: colors.red }}>Could not load stations. Tap to retry.</Text></Pressable>
@@ -34,7 +43,15 @@ export default function Stations() {
         <FlatList data={data} keyExtractor={i => i.id} contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10 }}
           renderItem={({ item }) => <StationCard station={item} onPress={() => router.push(`/station/${item.id}`)}
             km={me && item.lat != null && item.lng != null ? haversineKm(me, { lat: item.lat, lng: item.lng }) : null} />}
-          ListEmptyComponent={<Text style={{ textAlign: 'center', color: colors.grayMid }}>No stations found.</Text>} />
+          ListEmptyComponent={(
+            <View style={{ alignItems: 'center', gap: 12, paddingVertical: 32 }}>
+              <Text style={{ color: colors.grayMid, textAlign: 'center' }}>No stations match your search.{'\n'}Try a different name or clear the filters.</Text>
+              <Pressable onPress={() => { setQ(''); setProv('All'); setCity('All'); }}
+                style={{ borderWidth: 2, borderColor: colors.red, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 18 }}>
+                <Text style={{ color: colors.red, fontWeight: '900' }}>RESET FILTERS</Text>
+              </Pressable>
+            </View>
+          )} />
       )}
     </View>
   );

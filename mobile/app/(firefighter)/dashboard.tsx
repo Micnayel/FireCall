@@ -68,7 +68,7 @@ export default function Dashboard() {
           <Text style={s.primaryT}>MY INCIDENTS{active.length ? ` (${active.length})` : ''}</Text>
         </Pressable>
         <Pressable style={s.btn} onPress={() => router.push('/incidents')}>
-          <Text style={s.btnT}>{closed} closed</Text>
+          <Text style={s.btnT}>ALL INCIDENTS ({rows.length})</Text>
         </Pressable>
       </View>
 
@@ -92,7 +92,7 @@ export default function Dashboard() {
 const s = StyleSheet.create({
   page: { backgroundColor: colors.grayLight },
   hi: { fontSize: 22, fontWeight: '900', color: colors.gray }, sub: { color: colors.grayMid },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 6 },
+  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 6, elevation: 2, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
   cardTitle: { fontWeight: '900', color: colors.gray, fontSize: 16 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   station: { fontSize: 17, fontWeight: '900', color: colors.gray, flex: 1 },

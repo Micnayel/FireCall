@@ -18,7 +18,7 @@ export default function FireStations() {
     <main className="p-6 space-y-4">
       <h1 className="text-2xl font-black text-gray-800">Fire Stations</h1>{msg && <p className="text-sm text-red-600">{msg}</p>}
       <table className="w-full bg-white rounded-xl text-sm"><thead className="text-left text-gray-500"><tr><th className="p-3">Station</th><th>Province</th><th>Hotline</th><th>GPS</th><th>Status</th><th /></tr></thead>
-        <tbody>{rows.map(r => (<tr key={r.id} className="border-t"><td className="p-3 font-semibold">{r.official_name}</td><td>{r.province}</td><td>{r.phone ?? '—'}</td>
+        <tbody>{rows.map(r => (<tr key={r.id} className="border-t hover:bg-gray-50"><td className="p-3 font-semibold">{r.official_name}</td><td>{r.province}</td><td>{r.phone ?? '—'}</td>
           <td>{r.lat != null ? `${r.lat.toFixed(4)}, ${r.lng!.toFixed(4)}` : '—'}</td><td>{r.is_verified ? 'Verified' : 'Unverified'}{r.is_active ? '' : ' · Inactive'}</td>
           <td><button className="text-red-600 font-bold" onClick={() => { setMsg(''); setEdit(r); }}>Edit</button></td></tr>))}</tbody></table>
       {edit && (
