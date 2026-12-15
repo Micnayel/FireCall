@@ -156,3 +156,8 @@ Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - Mobile **Routing assistance**: map with the route polyline, selectable route options (ETA/km per option), "Start navigation" handoff to Google Maps, reporter call, and the opt-in 30 s responder location sharing from Phase 7.
 - Deploy steps: see `DEPLOY.md` section B (same `GOOGLE_ROUTES_API_KEY` secret as `rank-stations`, Verify JWT ON).
 - Still straight-line only: the citizen **Nearest Station** screen ranks with `rank-stations` (already road-aware), while Phase 8 adds the responder's turn-by-turn view.
+
+## Phase 8 deployment status
+- `rank-stations` and `route-to-incident` are **deployed** to `fchfxqvsxhneqolbdqzz` (Verify JWT on) via the Supabase CLI.
+- Still missing: the `GOOGLE_ROUTES_API_KEY` function secret. Until it is set, both functions answer with `road_based: false` and straight-line distance.
+- `0008_incident_delete_cascade.sql`: notifications, assignments and status history now cascade when an incident is deleted (previously the FK blocked the delete).
