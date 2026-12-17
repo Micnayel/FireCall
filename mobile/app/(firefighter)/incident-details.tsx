@@ -20,6 +20,7 @@ export default function IncidentDetails() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [is3d, setIs3d] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -52,12 +53,20 @@ export default function IncidentDetails() {
       {err && <Text style={s.err}>{err}</Text>}
 
       {has ? (
-        <FireMap
-          style={s.map}
-          center={{ lat: a.lat!, lng: a.lng! }}
-          zoom={14}
-          markers={[{ id: 'incident', point: { lat: a.lat!, lng: a.lng! } }]}
-        />) : <Text style={s.warn}>This report has no map pin.</Text>}
+        <View style={{ position: 'relative' }}>
+          <FireMap
+            style={s.map}
+            center={{ lat: a.lat!, lng: a.lng! }}
+            zoom={is3d ? 16 : 14}
+            pitch={is3d ? 55 : 0}
+            buildings={is3d}
+            markers={[{ id: 'incident', point: { lat: a.lat!, lng: a.lng! } }]}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Toggle 3D buildings view" onPress={() => setIs3d(v => !v)}
+            style={[s.toggle3d, is3d && { backgroundColor: colors.red }]}>
+            <Text style={[s.toggle3dT, is3d && { color: '#fff' }]}>{is3d ? '3D ON' : '3D VIEW'}</Text>
+          </Pressable>
+        </View>) : <Text style={s.warn}>This report has no map pin.</Text>}
 
       <View style={s.card}>
         <Text style={s.type}>{a.incident_type}</Text>
@@ -111,7 +120,9 @@ export default function IncidentDetails() {
 }
 
 const s = StyleSheet.create({
-  map: { height: 200, borderRadius: 16 },
+  map: { height: 240, borderRadius: 16 },
+  toggle3d: { position: 'absolute', top: 10, left: 10, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, elevation: 3 },
+  toggle3dT: { color: colors.red, fontWeight: '900', fontSize: 12 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 2 },
   label: { fontSize: 12, color: colors.grayMid, textTransform: 'uppercase', fontWeight: '800', marginBottom: 4 },
   value: { color: colors.gray, fontWeight: '700', fontSize: 16 },

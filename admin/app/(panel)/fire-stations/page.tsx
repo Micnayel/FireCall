@@ -111,7 +111,7 @@ export default function FireStations() {
   };
 
   return (
-    <main className="p-6 space-y-4">
+    <main className="h-full overflow-y-auto p-4 space-y-3">
       <div>
         <h1 className="text-2xl font-black text-gray-800">Fire Stations</h1>
         <p className="text-sm text-gray-500">All BFP stations across Region XII. Each station should have its own login so its crew only sees incidents in its area of responsibility (its city/municipality) — manage station logins in the Users module.</p>

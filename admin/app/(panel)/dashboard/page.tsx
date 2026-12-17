@@ -29,7 +29,7 @@ export default function Dashboard() {
   }, [load]);
 
   return (
-    <main className="p-6 space-y-5">
+    <main className="h-full overflow-y-auto p-4 space-y-3">
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-gray-800">Dispatch dashboard</h1>

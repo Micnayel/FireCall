@@ -100,7 +100,7 @@ export default function Locations() {
   };
 
   return (
-    <main className="p-6 space-y-4">
+    <main className="h-full overflow-y-auto p-4 space-y-3">
       <header>
         <h1 className="text-2xl font-black text-gray-800">Locations</h1>
         <p className="text-sm text-gray-500">Region XII geographic directory used by reports, stations and the barangay picker.</p>

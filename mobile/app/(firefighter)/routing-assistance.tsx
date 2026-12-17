@@ -18,6 +18,7 @@ export default function RoutingAssistance() {
   const [loadingRoute, setLoadingRoute] = useState(false);
   const [perm, setPerm] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const [sharing, setSharing] = useState(false);
+  const [is3d, setIs3d] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -84,17 +85,25 @@ export default function RoutingAssistance() {
       <Stack.Screen options={{ headerShown: true, title: 'Routing assistance', headerStyle: { backgroundColor: colors.gray }, headerTintColor: '#fff' }} />
 
       {center && (
-        <FireMap
-          style={s.map}
-          center={center}
-          zoom={14}
-          fit={fit}
-          line={line.length > 1 ? line : null}
-          markers={[
-            ...(me ? [{ id: 'me', point: me, color: '#1E88E5' }] : []),
-            ...(incidentPt ? [{ id: 'incident', point: incidentPt, color: colors.red }] : []),
-          ]}
-        />)}
+        <View style={{ position: 'relative' }}>
+          <FireMap
+            style={s.map}
+            center={center}
+            zoom={is3d ? 16 : 14}
+            pitch={is3d ? 55 : 0}
+            buildings={is3d}
+            fit={is3d ? null : fit}
+            line={line.length > 1 ? line : null}
+            markers={[
+              ...(me ? [{ id: 'me', point: me, color: '#1E88E5' }] : []),
+              ...(incidentPt ? [{ id: 'incident', point: incidentPt, color: colors.red }] : []),
+            ]}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Toggle 3D buildings view" onPress={() => setIs3d(v => !v)}
+            style={[s.toggle3d, is3d && { backgroundColor: colors.red }]}>
+            <Text style={[s.toggle3dT, is3d && { color: '#fff' }]}>{is3d ? '3D ON' : '3D VIEW'}</Text>
+          </Pressable>
+        </View>)}
 
       <View style={s.card}>
         <Text style={s.ref}>{a.reference_no}</Text>
@@ -149,7 +158,9 @@ export default function RoutingAssistance() {
 }
 
 const s = StyleSheet.create({
-  map: { height: 220, borderRadius: 16 },
+  map: { height: 300, borderRadius: 16 },
+  toggle3d: { position: 'absolute', top: 10, left: 10, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, elevation: 3 },
+  toggle3dT: { color: colors.red, fontWeight: '900', fontSize: 12 },
   card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 2 },
   ref: { fontSize: 18, fontWeight: '900', color: colors.gray },
   type: { color: colors.gray, fontWeight: '700', textTransform: 'capitalize' },

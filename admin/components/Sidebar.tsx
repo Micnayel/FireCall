@@ -27,7 +27,7 @@ export default function Sidebar() {
         ☰ Menu{unread > 0 ? ` (${unread})` : ''}
       </button>
       {open && <button aria-hidden onClick={() => setOpen(false)} className="md:hidden fixed inset-0 bg-black/50 z-40" />}
-      <aside className={`w-56 shrink-0 bg-gray-800 text-white min-h-screen p-4 flex flex-col gap-1 fixed inset-y-0 left-0 z-50 transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`w-56 shrink-0 bg-gray-800 text-white h-full p-4 flex flex-col gap-1 fixed inset-y-0 left-0 z-50 transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex items-center justify-between mb-4">
           <span className="text-xl font-black">Fire<span className="text-red-500">Call</span></span>
           <button onClick={() => setOpen(false)} aria-label="Close navigation menu" className="md:hidden text-gray-300 hover:text-white text-lg px-2">✕</button>

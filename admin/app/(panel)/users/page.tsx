@@ -98,7 +98,7 @@ export default function Users() {
   if (me?.role_id !== 4) return <main className="p-6"><Card className="p-6"><Empty>Only administrators can manage users.</Empty></Card></main>;
 
   return (
-    <main className="p-6 space-y-4">
+    <main className="h-full overflow-y-auto p-4 space-y-3">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-800">Users & approvals</h1>

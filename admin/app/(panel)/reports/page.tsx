@@ -76,7 +76,7 @@ export default function Reports() {
   const maxType = Math.max(1, ...(data?.by_type.map((d) => d.count) ?? [1]));
 
   return (
-    <main className="p-6 space-y-4">
+    <main className="h-full overflow-y-auto p-4 space-y-3">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-800">Reports</h1>

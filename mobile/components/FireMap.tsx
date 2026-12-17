@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
-import Mapbox, { Camera, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
+import Mapbox, { Camera, FillExtrusionLayer, LineLayer, MapView, PointAnnotation, ShapeSource } from '@rnmapbox/maps';
 import { colors } from '../constants/theme';
 
 export type LatLng = { lat: number; lng: number };
@@ -35,6 +35,8 @@ export default function FireMap({
   line,
   onPressPoint,
   interactive = true,
+  pitch = 0,
+  buildings = false,
 }: {
   style?: StyleProp<ViewStyle>;
   center?: LatLng | null;
@@ -44,6 +46,10 @@ export default function FireMap({
   line?: LatLng[] | null;
   onPressPoint?: (p: LatLng) => void;
   interactive?: boolean;
+  /** Camera pitch in degrees (0 = top-down, ~55 = 3D assessment view). */
+  pitch?: number;
+  /** Render extruded 3D buildings (best at zoom ≥ 15). */
+  buildings?: boolean;
 }) {
   const camera = useRef<Camera>(null);
   const fitKey = fit && fit.length > 1 ? fit.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(';') : '';
@@ -92,11 +98,27 @@ export default function FireMap({
     >
       <Camera
         ref={camera}
+        pitch={pitch}
         defaultSettings={{
           centerCoordinate: center ? [center.lng, center.lat] : [124.85, 6.5],
           zoomLevel: zoom,
         }}
       />
+      {buildings && (
+        <FillExtrusionLayer
+          id="buildings-3d"
+          sourceID="composite"
+          sourceLayerID="building"
+          minZoomLevel={14}
+          maxZoomLevel={24}
+          style={{
+            fillExtrusionColor: '#9aa5b1',
+            fillExtrusionHeight: ['get', 'height'] as never,
+            fillExtrusionBase: ['get', 'min_height'] as never,
+            fillExtrusionOpacity: 0.75,
+          }}
+        />
+      )}
       {shape && (
         <ShapeSource id="route-line" shape={shape}>
           <LineLayer
