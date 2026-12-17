@@ -5,21 +5,13 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import { supabaseBrowser } from '@/services/supabase';
 import { AdminStation, rpc } from '@/services/admin';
 
-const slugFor = (name: string) =>
-  name.toLowerCase().replace(/city|fire|station/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'station';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
-
-type Created = { email: string; password: string; station_name: string };
 
 export default function FireStations() {
   const sb = supabaseBrowser();
   const [rows, setRows] = useState<AdminStation[]>([]);
   const [edit, setEdit] = useState<AdminStation | null>(null);
-  const [acctFor, setAcctFor] = useState<AdminStation | null>(null);
-  const [created, setCreated] = useState<Created | null>(null);
   const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [province, setProvince] = useState('All');
   const [q, setQ] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -118,41 +110,11 @@ export default function FireStations() {
     setMsg(errs.length ? errs.join('; ') : 'Saved'); if (!errs.length) { setEdit(null); load(); }
   };
 
-  const createAccount = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); if (!acctFor) return;
-    const f = new FormData(e.currentTarget);
-    setBusy(true); setMsg(''); setCreated(null);
-    try {
-      const { data, error } = await sb.functions.invoke('create-station-account', {
-        body: {
-          station_id: acctFor.id,
-          email: String(f.get('email') ?? ''),
-          password: String(f.get('password') ?? ''),
-        },
-      });
-      if (error) throw new Error(error.message);
-      if (data?.error) throw new Error(data.error);
-      setCreated(data as Created);
-      setAcctFor(null);
-      await load();
-    } catch (err) {
-      setMsg((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const copyCreated = async () => {
-    if (!created) return;
-    await navigator.clipboard.writeText(`${created.email} / ${created.password}`).catch(() => undefined);
-    setCopied(true);
-  };
-
   return (
     <main className="p-6 space-y-4">
       <div>
         <h1 className="text-2xl font-black text-gray-800">Fire Stations</h1>
-        <p className="text-sm text-gray-500">All BFP stations across Region XII. Each station should have its own login so its crew only sees incidents in its area of responsibility (its city/municipality).</p>
+        <p className="text-sm text-gray-500">All BFP stations across Region XII. Each station should have its own login so its crew only sees incidents in its area of responsibility (its city/municipality) — manage station logins in the Users module.</p>
       </div>
       {msg && <p className="text-sm text-red-600">{msg}</p>}
 
@@ -185,18 +147,6 @@ export default function FireStations() {
         </div>
       </div>
 
-      {created && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 max-w-xl">
-          <p className="font-black text-amber-800">Station account created for {created.station_name}</p>
-          <p className="text-sm text-gray-700 mt-1">Give these to the station now — the password is shown only once:</p>
-          <p className="font-mono text-sm mt-2 bg-white rounded-lg border border-amber-200 p-3 break-all">{created.email} / {created.password}</p>
-          <div className="flex gap-2 mt-3">
-            <button onClick={copyCreated} className="rounded-lg bg-gray-800 text-white px-3 py-1.5 text-xs font-bold">{copied ? 'Copied ✓' : 'Copy credentials'}</button>
-            <button onClick={() => { setCreated(null); setCopied(false); }} className="rounded-lg bg-white border border-gray-300 px-3 py-1.5 text-xs font-bold text-gray-700">Done</button>
-          </div>
-        </div>
-      )}
-
       <div className="overflow-x-auto bg-white rounded-xl shadow-sm">
         <table className="w-full text-sm min-w-[760px]">
           <thead className="text-left text-gray-500"><tr><th className="p-3">Station</th><th>Province</th><th>Hotline</th><th>GPS</th><th>Status</th><th>Crew logins</th><th /></tr></thead>
@@ -208,30 +158,12 @@ export default function FireStations() {
               <td>{r.is_verified ? 'Verified' : 'Unverified'}{r.is_active ? '' : ' · Inactive'}</td>
               <td>{r.crew_accounts > 0 ? <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[11px] font-bold">{r.crew_accounts} account{r.crew_accounts === 1 ? '' : 's'}</span> : <span className="text-amber-600 font-bold text-xs">None yet</span>}</td>
               <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                <button className="text-red-600 font-bold mr-3" onClick={() => { setMsg(''); setEdit(r); }}>Edit</button>
-                <button className="text-gray-700 font-bold underline underline-offset-2" onClick={() => { setMsg(''); setAcctFor(r); }}>Create login</button>
+                <button className="text-red-600 font-bold" onClick={() => { setMsg(''); setEdit(r); }}>Edit</button>
               </td>
             </tr>))}</tbody>
         </table>
         {filtered.length === 0 && <p className="text-sm text-gray-500 text-center py-8">No stations match this province/search.</p>}
       </div>
-
-      {acctFor && (
-        <form onSubmit={createAccount} className="bg-white p-6 rounded-2xl shadow max-w-xl space-y-3">
-          <h2 className="font-bold">Create station login — {acctFor.official_name}</h2>
-          <p className="text-xs text-gray-500">The account is a verified firefighter login that belongs only to this station. It will see only this station&apos;s assignments, and dispatch can only send it incidents in {acctFor.city} (its area of responsibility).</p>
-          <label className="block text-sm">Email
-            <input name="email" defaultValue={`${slugFor(acctFor.official_name)}@station.firecall.local`} className="w-full border rounded p-2 mt-1" required />
-          </label>
-          <label className="block text-sm">Password <span className="text-gray-400">(blank = generate one)</span>
-            <input name="password" type="text" placeholder="Leave blank to auto-generate" className="w-full border rounded p-2 mt-1" />
-          </label>
-          <div className="flex gap-2">
-            <button disabled={busy} className="bg-red-600 text-white font-bold rounded px-4 py-2 disabled:opacity-50">{busy ? 'Creating…' : 'Create account'}</button>
-            <button type="button" onClick={() => setAcctFor(null)} className="px-4 py-2">Cancel</button>
-          </div>
-        </form>
-      )}
 
       {edit && (
         <form onSubmit={save} className="bg-white p-6 rounded-2xl shadow max-w-xl space-y-3">

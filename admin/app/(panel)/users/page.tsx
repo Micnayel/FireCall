@@ -2,7 +2,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Empty, ErrorBanner, inputClass, Notice } from '@/components/ui';
 import { useMe } from '@/hooks/useRole';
-import { AdminUser, fmtDate, rpc } from '@/services/admin';
+import { AdminStation, AdminUser, fmtDate, rpc } from '@/services/admin';
+import { supabaseBrowser } from '@/services/supabase';
+
+const slugFor = (name: string) =>
+  name.toLowerCase().replace(/city|fire|station/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'station';
+type Created = { email: string; password: string; station_name: string };
 
 const ROLES = ['citizen', 'firefighter', 'dispatcher', 'admin'];
 const REQUESTABLE = ['firefighter', 'dispatcher'];
@@ -16,10 +21,20 @@ export default function Users() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [stations, setStations] = useState<AdminStation[]>([]);
+  const [stationId, setStationId] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<Created | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setUsers(await rpc<AdminUser[]>('admin_users'));
+      const sts = await rpc<AdminStation[]>('admin_stations');
+      setStations(sts);
+      setStationId((cur) => cur || sts[0]?.id || '');
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -27,6 +42,39 @@ export default function Users() {
       setLoading(false);
     }
   }, []);
+
+  const pickStation = (id: string) => {
+    setStationId(id);
+    const st = stations.find((s) => s.id === id);
+    if (st) setNewEmail(`${slugFor(st.official_name)}@station.firecall.local`);
+  };
+
+  const createStationAdmin = async () => {
+    const st = stations.find((s) => s.id === stationId);
+    if (!st) return setError('Choose a fire station first.');
+    if (!newEmail.trim()) return setError('Enter an email for the station admin account.');
+    setCreating(true); setError(null); setCreated(null); setCopied(false);
+    try {
+      const { data, error: fnErr } = await supabaseBrowser().functions.invoke('create-station-account', {
+        body: { station_id: st.id, email: newEmail.trim(), password: newPassword.trim() },
+      });
+      if (fnErr) throw new Error(fnErr.message);
+      if (data?.error) throw new Error(data.error);
+      setCreated(data as Created);
+      setNewPassword('');
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const copyCreated = async () => {
+    if (!created) return;
+    await navigator.clipboard.writeText(`${created.email} / ${created.password}`).catch(() => undefined);
+    setCopied(true);
+  };
 
   useEffect(() => { if (me?.role_id === 4) load(); }, [me, load]);
 
@@ -68,6 +116,43 @@ export default function Users() {
         <Card className="p-4"><p className="text-[11px] font-bold uppercase text-gray-500">Firefighters</p><p className="text-3xl font-black text-gray-800">{staff.filter((u) => u.role === 'firefighter' && u.is_verified).length}</p></Card>
         <Card className="p-4"><p className="text-[11px] font-bold uppercase text-gray-500">Dispatchers</p><p className="text-3xl font-black text-gray-800">{staff.filter((u) => u.role === 'dispatcher' && u.is_verified).length}</p></Card>
       </div>
+
+      <Card className="p-5">
+        <h2 className="font-bold text-gray-800">Fire Station Admin — create station login</h2>
+        <p className="text-xs text-gray-500 mt-1 mb-3">
+          Creates a verified firefighter account that belongs to exactly one station. It signs in to the mobile
+          firefighter app and only sees/responds to incidents in that station&apos;s area of responsibility (its city/municipality).
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Fire station</span>
+            <select value={stationId} onChange={(e) => pickStation(e.target.value)} className={`${inputClass} min-w-[240px]`}>
+              <option value="">Select a station…</option>
+              {stations.map((s) => <option key={s.id} value={s.id}>{s.official_name} — {s.city}{s.crew_accounts > 0 ? ` (${s.crew_accounts} login${s.crew_accounts === 1 ? '' : 's'})` : ''}</option>)}
+            </select>
+          </label>
+          <label className="text-sm flex-1 min-w-[240px]">
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Email</span>
+            <input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="station@station.firecall.local" className={inputClass} />
+          </label>
+          <label className="text-sm">
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Password (blank = generate)</span>
+            <input value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Auto-generate" className={`${inputClass} w-44`} />
+          </label>
+          <Button onClick={createStationAdmin} disabled={creating || !stationId}>{creating ? 'Creating…' : 'Create Fire Station Admin'}</Button>
+        </div>
+        {created && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 mt-4 max-w-xl">
+            <p className="font-black text-amber-800">Fire Station Admin created for {created.station_name}</p>
+            <p className="text-sm text-gray-700 mt-1">Give these credentials to the station now — the password is shown only once:</p>
+            <p className="font-mono text-sm mt-2 bg-white rounded-lg border border-amber-200 p-3 break-all">{created.email} / {created.password}</p>
+            <div className="flex gap-2 mt-3">
+              <Button variant="secondary" onClick={copyCreated}>{copied ? 'Copied ✓' : 'Copy credentials'}</Button>
+              <Button variant="ghost" onClick={() => { setCreated(null); setCopied(false); }}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Card>
 
       {pending.length > 0 && (
         <Card className="p-5">
