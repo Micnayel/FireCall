@@ -24,8 +24,8 @@ CLI alternative: `supabase functions deploy rank-stations --project-ref fchfxqvs
 ## C. Admin website — LIVE ✅
 **Production URL: https://firecall-admin.vercel.app** (Vercel project `micnayel/firecall-admin`, deployed via CLI `vercel deploy --prod` from `admin/`; env vars `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set for production/preview/development; Supabase Auth Site URL already set to this domain.)
 
-Redeploy after changes: `cd admin && npx vercel deploy --prod`.
-GitHub auto-deploy **is connected** (production branch `main`, root directory `admin`): every push to `main` touching `admin/` triggers a production deployment automatically. Manual CLI deploys remain available as above.
+Redeploy after changes (project root directory is `admin`, so run from the **repo root**): `npx vercel deploy --prod`.
+GitHub auto-deploy is **not yet connected to this repo**: the project was initially linked to the wrong GitHub repository (`nathanielsupp2/firecall`), which has been disconnected. To enable push-triggered deploys: Vercel dashboard → `firecall-admin` → Settings → Git → Connect Repository → select **`Micnayel/FireCall`** (authorize the Vercel GitHub app on the Micnayel account if prompted). Root directory is already `admin` and production branch is `main`. Until then, deploy manually with the CLI command above.
 
 ## D. Mobile app
 - **Quick test (no build):** in a GitHub Codespace, `cd mobile && npm install && npx expo install --fix && npx expo start --tunnel`; scan the QR with **Expo Go**.
