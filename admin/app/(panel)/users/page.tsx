@@ -93,7 +93,7 @@ export default function Users() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-[11px] uppercase tracking-wide text-gray-500">
-              <tr><th className="p-2">User</th><th>Role</th><th>Requested</th><th>State</th><th>Joined</th><th>Manage</th></tr>
+              <tr><th className="p-2">User</th><th>Role</th><th>Station (AOR)</th><th>Requested</th><th>State</th><th>Joined</th><th>Manage</th></tr>
             </thead>
             <tbody>
               {visible.map((u) => <UserRow key={u.id} user={u} onDone={done} onError={setError} self={u.id === me.id} />)}
@@ -168,7 +168,8 @@ function UserRow({ user, onDone, onError, self }: { user: AdminUser; onDone: (m:
         <p className="text-[11px] text-gray-500">{user.email ?? '—'}{user.phone ? ` · ${user.phone}` : ''}</p>
       </td>
       <td><Badge status={user.role === 'admin' ? 'verified' : user.role === 'dispatcher' ? 'station_assigned' : user.role === 'firefighter' ? 'dispatched' : 'false_alarm'}>{user.role}</Badge></td>
-      <td className="text-xs text-gray-600">{user.requested_role ?? '—'}</td>
+      <td className="text-xs text-gray-600">{user.station_name ?? '—'}</td>
+      <td className="text-xs text-gray-600">{user.requested_role ?? '-'}</td>
       <td className="text-xs">
         <span className={user.is_active ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>{user.is_active ? 'Active' : 'Inactive'}</span>
         {!user.is_verified && <span className="block text-amber-600">Unverified</span>}

@@ -49,6 +49,8 @@ export type AdminStation = {
   availability_updated_at: string | null;
   crew_on_duty: number;
   active_assignments: number;
+  city_id: number;
+  crew_accounts: number;
 };
 
 export type AdminUser = {
@@ -62,6 +64,7 @@ export type AdminUser = {
   is_active: boolean;
   requested_role: string | null;
   created_at: string;
+  station_name: string | null;
 };
 
 export type LabelCount = { label: string; count: number };

@@ -189,7 +189,7 @@ function QueueRow({ incident, stations, onChanged, onError }: {
         )}
         <select value={pick} onChange={(e) => setPick(e.target.value)} className={`${inputClass} max-w-xs`} disabled={incident.status === 'received'}>
           <option value="">{incident.status === 'received' ? 'Verify first…' : 'Select station…'}</option>
-          {options.map((s) => <option key={s.id} value={s.id}>{s.official_name} — {statusLabel(s.status)} · {s.trucks_available} trucks</option>)}
+          {options.map((s) => <option key={s.id} value={s.id}>{s.official_name} ({s.city}) - {statusLabel(s.status)} · {s.trucks_available} trucks</option>)}
         </select>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the station" className={`${inputClass} max-w-[220px]`} />
         <Button disabled={busy || !pick || incident.status === 'received'}

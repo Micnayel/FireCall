@@ -63,11 +63,11 @@ try {
   const dash = await rpcAs(A, 'admin_dashboard');
   check('admin_dashboard responds', typeof dash.incidents_total === 'number');
 
-  const provinces = await api('/rest/v1/provinces?select=id&order=id&limit=1');
-  const cities = await api(`/rest/v1/cities_municipalities?select=id&province_id=eq.${provinces[0].id}&order=id&limit=1`);
   const stations = await rpcAs(A, 'admin_stations');
   const station = stations.find((s) => s.official_name.toLowerCase().includes('koronadal')) ?? stations.find((s) => s.is_verified && s.is_active);
   check('a verified station exists for dispatch', !!station, station ? '' : JSON.stringify(stations.map((s) => s.official_name)));
+  // Incidents must be in the station's city (its area of responsibility).
+  const cityRow = (await api(`/rest/v1/cities_municipalities?select=id,province_id&id=eq.${station.city_id}`))[0];
 
   // -- Guests + reporting -----------------------------------------------------
   const gA = await api('/auth/v1/signup', { method: 'POST', body: {} });
@@ -75,7 +75,7 @@ try {
   cleanupIds.users.push(gA.user.id, gB.user.id);
   const mkIncident = (token, uid, n) => api('/rest/v1/fire_incidents?select=id,reference_no', {
     token, method: 'POST', headers: { Prefer: 'return=representation' },
-    body: { reporter_id: uid, reporter_name: 'E2E Test', reporter_phone: '09171234567', incident_type: 'Grass fire', description: `Automated Phase 11 check ${n}.`, address: 'E2E test address', province_id: provinces[0].id, city_municipality_id: cities[0].id, location: 'SRID=4326;POINT(124.84 6.50)' },
+    body: { reporter_id: uid, reporter_name: 'E2E Test', reporter_phone: '09171234567', incident_type: 'Grass fire', description: `Automated Phase 11 check ${n}.`, address: 'E2E test address', province_id: cityRow.province_id, city_municipality_id: cityRow.id, location: 'SRID=4326;POINT(124.84 6.50)' },
   });
   const inc1 = (await mkIncident(gA.access_token, gA.user.id, 1))[0];
   cleanupIds.incidents.push(inc1.id);
@@ -90,7 +90,7 @@ try {
   cleanupIds.incidents.push(inc2.id, inc3.id);
   const fourth = await api('/rest/v1/fire_incidents?select=id', {
     token: gA.access_token, method: 'POST', headers: { Prefer: 'return=representation' }, raw: true,
-    body: { reporter_id: gA.user.id, reporter_name: 'E2E Test', reporter_phone: '09171234567', incident_type: 'Grass fire', description: 'Automated Phase 11 rate-limit check.', address: 'E2E test address', province_id: provinces[0].id, city_municipality_id: cities[0].id, location: 'SRID=4326;POINT(124.84 6.50)' },
+    body: { reporter_id: gA.user.id, reporter_name: 'E2E Test', reporter_phone: '09171234567', incident_type: 'Grass fire', description: 'Automated Phase 11 rate-limit check.', address: 'E2E test address', province_id: cityRow.province_id, city_municipality_id: cityRow.id, location: 'SRID=4326;POINT(124.84 6.50)' },
   });
   check('4th report in 15 min is rate-limited', fourth.status >= 400, `status=${fourth.status}`);
 
@@ -106,6 +106,27 @@ try {
 
   const dup = await rpcRaw(A, 'dispatch_incident', { p_incident: inc1.id, p_station: station.id });
   check('duplicate active dispatch is rejected', dup.status >= 400, `status=${dup.status}`);
+
+  // AOR: a verified station in another city must be rejected for this incident.
+  const other = stations.find((s) => s.id !== station.id && s.is_verified && s.is_active && s.city_id !== station.city_id);
+  if (other) {
+    await rpcAs(A, 'update_incident_status', { p_incident: inc2.id, p_status: 'verified' });
+    const oob = await rpcRaw(A, 'dispatch_incident', { p_incident: inc2.id, p_station: other.id });
+    check('dispatch outside area of responsibility is rejected', oob.status >= 400 && String(oob.data?.message ?? '').includes('area of responsibility'), JSON.stringify(oob.data).slice(0, 160));
+  } else {
+    console.log('  skip  AOR rejection check (no second verified station in another city)');
+  }
+
+  // Individual station account: created by admin, logs in, sees only its station.
+  const tmpEmail = `e2e-station-${Date.now()}@station.firecall.local`;
+  const created = await api('/functions/v1/create-station-account', { token: A, method: 'POST', body: { station_id: station.id, email: tmpEmail, password: 'E2E-Station-2026!' } });
+  check('admin can create a station account', !!created?.user_id && !created.error, JSON.stringify(created).slice(0, 160));
+  if (created?.user_id) {
+    cleanupIds.users.push(created.user_id);
+    const stLogin = await login(tmpEmail, 'E2E-Station-2026!');
+    const mySt = (await rpcAs(stLogin.access_token, 'my_station'))[0];
+    check('station account belongs to its station only', mySt?.station_id === station.id, JSON.stringify(mySt).slice(0, 160));
+  }
 
   // -- Firefighter flow (only meaningful for the demo crew's station) ---------
   const ff = await login(process.env.FIREFIGHTER_EMAIL, process.env.FIREFIGHTER_PASSWORD);
@@ -144,6 +165,7 @@ try {
 } finally {
   if (db) {
     await db.query('delete from fire_incidents where id = any($1::uuid[])', [cleanupIds.incidents]).catch(() => {});
+    await db.query('delete from station_personnel where user_id = any($1::uuid[])', [cleanupIds.users]).catch(() => {});
     await db.query('delete from auth.users where id = any($1::uuid[])', [cleanupIds.users]).catch(() => {});
     await db.end();
     console.log('cleanup: test rows removed via DATABASE_URL');

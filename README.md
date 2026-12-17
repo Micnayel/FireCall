@@ -94,7 +94,7 @@ Red `#D32F2F`, white `#FFFFFF`, dark gray `#2B2B2B`. Large, always-visible Emerg
 - Confirm the official emergency number before it is hard-coded.
 
 ## 9. Phases
-1 Architecture ✅ → 2 UI/UX → 3 Supabase/auth → 4 Directory → 5 Nearest locator → 6 Reporting → 7 Firefighter app → 8 Routing → 9 Admin ✅ → 10 Notifications ✅ → 11 Testing/deploy ✅
+1 Architecture ✅ → 2 UI/UX → 3 Supabase/auth → 4 Directory → 5 Nearest locator → 6 Reporting → 7 Firefighter app → 8 Routing → 9 Admin ✅ → 10 Notifications ✅ → 11 Testing/deploy ✅ → 12 Station accounts & AOR ✅
 
 ## Phase 2 notes
 - UI built: citizen tabs, home, directory (search + province filter), nearest-station (real GPS permission flow), report form (validation only), tracking preview.
@@ -182,3 +182,11 @@ Apps use the project's **publishable key** (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KE
 - **Deploy config**: `mobile/eas.json` (development/preview/production profiles; production Android = app-bundle), `app.json` now sets `android.package` + `ios.bundleIdentifier` (`com.firecall.app`) and version 1.0.0 — required before `eas build`. `supabase/config.jsonc` added via CLI init with `project_id` pinned to the live ref.
 - **Verified live**: `supabase migration list --remote` shows local = remote `0001`–`0010` exactly; all three Edge Functions ACTIVE (`rank-stations`/`route-to-incident` verify_jwt=true, `send-push` =false by design); admin `next build` passes; Metro bundles; `expo config` resolves package/bundle IDs and plugins.
 - **Still manual before public launch** (owner actions, see DEPLOY.md §E): `eas init` + Firebase `google-services.json` for device push; replace placeholder Maps keys in `app.json` with bundle-restricted keys; restrict the server Routes key; rotate the pasted Supabase access token; load official BFP station data (all seeded stations are still `is_verified=false` samples) and barangays.
+
+## Phase 12: Station accounts & area of responsibility
+- `0011_station_accounts_aor.sql` (applied live): `station_coverage` (station → cities it may respond in; seeded from each station's own city, RLS admin-write/staff-read). `dispatch_incident` now rejects stations outside the incident city's coverage with a clear AOR error. Unique index: one firefighter account belongs to exactly one station.
+- Edge Function `create-station-account` (deployed, Verify JWT on): admin-only; creates the auth user with the service-role key server-side, promotes it to a verified firefighter, links it on-duty to exactly that station, and returns the credentials once for the admin to hand over.
+- Admin UI: Fire Stations shows crew-login count per station + "Create login" form (email prefilled `<slug>@station.firecall.local`, optional password); Users list shows each account's station; dispatch dropdowns label stations with their city.
+- `admin_users` gains `station_name`; `admin_stations` gains `city_id` + `crew_accounts`.
+- Created individual logins for all 11 stations (pattern passwords `FireCall-<City>-2026!`, emails `<slug>@station.firecall.local`); Koronadal additionally keeps the earlier demo account. Note the 10 non-Koronadal stations are still unverified samples (no GPS/address) — dispatch to them stays blocked until verified, per Phase 4.
+- E2E now covers station-account creation/login/station scoping (19 checks); AOR rejection additionally proven live (cross-city dispatch → 400 "Outside this station's area of responsibility", same-city → 200) with test data reverted.

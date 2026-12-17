@@ -220,7 +220,7 @@ export default function Incidents() {
                       <select value={stationPick} onChange={(e) => setStationPick(e.target.value)} className={inputClass}>
                         <option value="">Select a station…</option>
                         {dispatchable.map((s) => (
-                          <option key={s.id} value={s.id}>{s.official_name} — {statusLabel(s.status)} · {s.trucks_available} trucks</option>
+                          <option key={s.id} value={s.id}>{s.official_name} ({s.city}) - {statusLabel(s.status)} · {s.trucks_available} trucks</option>
                         ))}
                       </select>
                     </Field>

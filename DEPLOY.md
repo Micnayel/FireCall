@@ -60,3 +60,6 @@ Owner-only steps that cannot be automated here:
 2. **Mobile release**: `cd mobile && eas init` (writes `extra.eas.projectId` for push tokens), add Firebase `google-services.json` for Android push, then `eas build --profile preview` / `--profile production` (see `mobile/eas.json`). Expo Go cannot receive Android remote push — test push with a dev build.
 3. **Admin release**: import the repo in Vercel with root directory `admin`, set `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, then set that URL as the Supabase **Site URL** (Authentication → URL Configuration).
 4. **Real data**: seeded stations are unverified samples (`is_verified=false`) — load official BFP-12 names/addresses/hotlines/GPS (admin → Fire Stations) and barangays (admin → Locations) before public launch; dispatch to a station is blocked until it is verified.
+
+## F. Station accounts (Phase 12)
+Deploy `create-station-account` with **Verify JWT ON**: `supabase functions deploy create-station-account --project-ref <ref>`. Admins create each station's login from Admin → Fire Stations → Create login (password shown once, hand it to the station). Dispatch is restricted to a station's `station_coverage` cities (seeded to its own city; add rows for mutual aid).
