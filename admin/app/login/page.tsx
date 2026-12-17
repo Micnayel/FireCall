@@ -19,7 +19,7 @@ export default function Login() {
         {err && <p className="text-red-600 text-sm">{err}</p>}
         <button className="w-full bg-red-600 text-white font-bold rounded-lg p-3">Sign in</button>
         <p className="text-xs text-gray-500">Only verified dispatchers and administrators can access this site.</p>
-        <p className="text-[11px] text-gray-400 text-center">BFP Region XII · FireCall Admin · Dispatch System</p>
+        <p className="text-[11px] text-gray-400 text-center">BFP Region XII · FireCall Admin</p>
       </form>
     </main>);
 }
